@@ -19,11 +19,7 @@ The bar sits above the conversation header and shows one chip per session that n
 
 ## Install
 
-```sh
-dsh plugin --profile web add dsh-topbar-tasks
-```
-
-Or from GitHub source:
+From GitHub source:
 
 ```sh
 dsh plugin --profile web add github:zjh19921008/dsh-topbar-tasks
