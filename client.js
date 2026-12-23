@@ -229,6 +229,28 @@ window.__ModuleLoader__.load({
         return out.slice(0, 24);
       }, [list, statuses, archived, wsTitleBySession, errors, pins]);
 
+      // The scrollbar is hidden for looks, and a plain vertical wheel does not scroll
+      // horizontal-only containers — map vertical wheel to horizontal scroll ourselves.
+      // Native listener with passive:false so preventDefault works (React's onWheel is passive).
+      const barRef = React.useRef(null);
+      const hasRows = rows.length > 0;
+      React.useLayoutEffect(() => {
+        const el = barRef.current;
+        if (!el) return;
+        const onWheel = (e) => {
+          if (el.scrollWidth <= el.clientWidth) return; // nothing hidden: let the page scroll
+          if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return; // trackpad horizontal swipe: native behavior
+          const max = el.scrollWidth - el.clientWidth;
+          const atEdge = (e.deltaY < 0 && el.scrollLeft <= 0) || (e.deltaY > 0 && el.scrollLeft >= max - 1);
+          if (atEdge) return; // at either end, hand the wheel back to the page
+          e.preventDefault();
+          const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1;
+          el.scrollLeft += e.deltaY * unit;
+        };
+        el.addEventListener('wheel', onWheel, { passive: false });
+        return () => { el.removeEventListener('wheel', onWheel); };
+      }, [hasRows]);
+
       if (rows.length === 0) return null;
 
       const open = (id) => {
@@ -245,6 +267,7 @@ window.__ModuleLoader__.load({
 
       return react_jsx_runtime.jsx('div', {
         className: 'tb-bar',
+        ref: barRef,
         'data-topbar-tasks': '',
         role: 'navigation',
         'aria-label': t('barLabel'),
