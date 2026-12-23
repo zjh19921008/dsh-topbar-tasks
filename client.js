@@ -21,6 +21,13 @@ window.__ModuleLoader__.load({
       'background:var(--dsw-alias-bg-raised,rgba(255,255,255,.06));border:1px solid transparent;',
       'color:var(--dsw-alias-text-primary,#e6e6ec);transition:border-color .12s,background .12s;}',
       '.tb-chip:hover{border-color:var(--dsw-alias-accent,#4c8dff);background:var(--dsw-alias-bg-hover,rgba(255,255,255,.10));}',
+      '.tb-pin{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;',
+      'margin:-2px -3px -2px 0;padding:0;border:0;border-radius:50%;cursor:pointer;background:transparent;',
+      'color:var(--dsw-alias-text-secondary,#9a9aa5);opacity:.45;transition:opacity .12s,color .12s;}',
+      '.tb-chip:hover .tb-pin{opacity:.9;}',
+      '.tb-pin:hover{color:var(--dsw-alias-accent,#4c8dff);opacity:1;}',
+      '.tb-pin-on{opacity:1;color:var(--dsw-alias-accent,#4c8dff);transform:rotate(-45deg);}',
+      '.tb-pin svg{display:block;width:12px;height:12px;fill:currentColor;}',
       '.tb-ws{flex:none;font-weight:600;font-size:11px;padding:0 5px;border-radius:4px;',
       'background:var(--dsw-alias-tag-bg,rgba(76,141,255,.16));color:var(--dsw-alias-tag-fg,#8ab4ff);',
       'max-width:110px;overflow:hidden;text-overflow:ellipsis;}',
@@ -30,6 +37,7 @@ window.__ModuleLoader__.load({
       '.tb-dot-warning{background:var(--dsw-alias-state-warn-primary,#f59e0b);}',
       '.tb-dot-done{background:var(--dsw-alias-state-success-primary,#22c55e);}',
       '.tb-dot-error{background:var(--dsw-alias-state-error-primary,#ef4444);}',
+      '.tb-dot-idle{background:var(--dsw-alias-text-secondary,#9a9aa5);opacity:.5;}',
       '@keyframes tb-pulse{0%,100%{opacity:1}50%{opacity:.35}}',
       // Push the conversation header down when our bar is present. Scoped to data-phase roots so other pages' headers are unaffected.
       `div[data-phase]:has([data-topbar-tasks]) header[data-window-drag]{margin-top:${BAR_HEIGHT}px;}`,
@@ -126,8 +134,41 @@ window.__ModuleLoader__.load({
       };
     }
 
+    /**
+     * Pin store: sessions the user pinned stay in the bar even after their dot
+     * state clears (task finished and read). Persisted per browser profile;
+     * copy-on-write Set so useSyncExternalStoreWithSelector sees new references.
+     */
+    function createPinStore() {
+      const KEY = 'dsh-topbar-tasks:pins';
+      let pins;
+      try { pins = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { pins = new Set(); }
+      const subscribers = new Set();
+      const persist = () => { try { localStorage.setItem(KEY, JSON.stringify([...pins])); } catch {} };
+      return {
+        getSnapshot() { return pins; },
+        subscribe(listener) { subscribers.add(listener); return () => { subscribers.delete(listener); }; },
+        toggle(id) {
+          const next = new Set(pins);
+          if (next.has(id)) next.delete(id); else next.add(id);
+          pins = next;
+          persist();
+          for (const l of subscribers) l();
+        },
+        prune(validIds) {
+          let changed = false;
+          const next = new Set();
+          for (const id of pins) { if (validIds.has(id)) next.add(id); else changed = true; }
+          if (!changed) return;
+          pins = next;
+          persist();
+          for (const l of subscribers) l();
+        },
+      };
+    }
+
     function TopBarTasks(props) {
-      const { useSessions, useSessionStatus, useWorkspaces, useTurnErrors } = props;
+      const { useSessions, useSessionStatus, useWorkspaces, useTurnErrors, usePins } = props;
       const t = typeof props.t === 'function' ? props.t : (k) => (k === 'label' ? '任务' : '运行中的任务');
 
       // Own the CSS once; header margin is driven by :has([data-topbar-tasks]) so it auto-clears when rows empty.
@@ -141,6 +182,7 @@ window.__ModuleLoader__.load({
       const list = useSessions((s) => s);
       const statuses = useSessionStatus((s) => s);
       const errors = useTurnErrors ? useTurnErrors((m) => m, (a, b) => a === b) : null;
+      const pins = usePins ? usePins((s) => s, (a, b) => a === b) : new Set();
       const snap = useWorkspaces((s) => s);
       const workspaces = snap.items;
 
@@ -169,12 +211,15 @@ window.__ModuleLoader__.load({
           const status = statuses.get ? statuses.get(id) : statuses[id];
           const turn = errors && (errors.get ? errors.get(id) : errors[id]);
           const state = dotState(summary, status, turn);
-          if (state === null) continue;
+          const pinned = pins.has(id);
+          // Pinned rows survive completion/read; unpinned rows only show while they need attention.
+          if (state === null && !pinned) continue;
           const ws = wsTitleBySession.get(id)
             ?? (summary.cwd ? summary.cwd.split(/[\\/]/).pop() : '');
           out.push({
             id,
-            state,
+            state: state || 'idle',
+            pinned,
             ws,
             title: (summary.title && String(summary.title).trim()) || summary.displayTitle || id,
             updatedAt: summary.updatedAt || 0,
@@ -182,13 +227,21 @@ window.__ModuleLoader__.load({
         }
         out.sort((a, b) => (a.state === 'ongoing' ? 0 : 1) - (b.state === 'ongoing' ? 0 : 1) || b.updatedAt - a.updatedAt);
         return out.slice(0, 24);
-      }, [list, statuses, archived, wsTitleBySession, errors]);
+      }, [list, statuses, archived, wsTitleBySession, errors, pins]);
 
       if (rows.length === 0) return null;
 
       const open = (id) => {
         try { props.openSession?.(id); } catch {}
       };
+
+      const pinIcon = react_jsx_runtime.jsx('svg', {
+        viewBox: '0 0 16 16',
+        'aria-hidden': true,
+        children: react_jsx_runtime.jsx('path', {
+          d: 'M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18c.16.63.24 1.29.22 1.95-.02.66-.14 1.32-.37 1.94a.5.5 0 0 1-.82.19l-2.83-2.83-3.53 3.53a.5.5 0 0 1-.707-.707l3.53-3.53-2.83-2.83a.5.5 0 0 1 .19-.82c.62-.23 1.28-.35 1.94-.37.66-.02 1.32.06 1.95.22l3.18-3.18-.71-.71a.5.5 0 0 1 .146-.853z',
+        }),
+      });
 
       return react_jsx_runtime.jsx('div', {
         className: 'tb-bar',
@@ -206,6 +259,19 @@ window.__ModuleLoader__.load({
               react_jsx_runtime.jsx('span', { className: 'tb-dot tb-dot-' + r.state }),
               r.ws ? react_jsx_runtime.jsx('span', { className: 'tb-ws', children: r.ws }) : null,
               react_jsx_runtime.jsx('span', { className: 'tb-title', children: r.title }),
+              react_jsx_runtime.jsx('span', {
+                role: 'button',
+                tabIndex: 0,
+                className: 'tb-pin' + (r.pinned ? ' tb-pin-on' : ''),
+                title: r.pinned ? t('unpin') : t('pin'),
+                'aria-label': r.pinned ? t('unpin') : t('pin'),
+                'aria-pressed': r.pinned,
+                onClick: (e) => { e.stopPropagation(); props.togglePin?.(r.id); },
+                onKeyDown: (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); props.togglePin?.(r.id); }
+                },
+                children: pinIcon,
+              }),
             ],
           }, r.id)),
         ],
@@ -214,18 +280,25 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, {
-        zh: { label: '任务', barLabel: '运行中的任务' },
-        en: { label: 'Tasks', barLabel: 'Running tasks' },
+        zh: { label: '任务', barLabel: '运行中的任务', pin: '钉住：完成后保留在任务栏', unpin: '取消钉住' },
+        en: { label: 'Tasks', barLabel: 'Running tasks', pin: 'Pin: keep in the bar after completion', unpin: 'Unpin' },
       }), 'topbar-tasks:dictionaries');
 
       const watcher = createTurnWatcher(ctx);
       ctx.effect(() => () => watcher.dispose(), 'topbar-tasks:turn-watcher');
 
+      const pinStore = createPinStore();
+      // Drop pins whose session no longer exists (deleted), so storage never accumulates ghosts.
+      const prunePins = () => pinStore.prune(new Set(ctx.sessions.list.getSnapshot().ids));
+      const offPrune = ctx.sessions.list.subscribe(prunePins);
+      prunePins();
+      ctx.effect(() => offPrune, 'topbar-tasks:pin-prune');
+
       // Register into conversation.header.leading (root-scope list slot). The bar renders position:absolute
       // against .root, spanning full width above the header. One-shot ctx.effect avoids re-registration collisions.
       ctx.effect(
         () => ctx.slots.register(
-          { name: 'conversation.header.leading', id: 'topbar-tasks', locale: NS, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id), hooks: { turnErrors: watcher } }) },
+          { name: 'conversation.header.leading', id: 'topbar-tasks', locale: NS, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id), togglePin: (id) => pinStore.toggle(id), hooks: { turnErrors: watcher, pins: pinStore } }) },
           TopBarTasks,
         ),
         'topbar-tasks:header-leading',

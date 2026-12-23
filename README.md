@@ -15,7 +15,8 @@ The bar sits above the conversation header and shows one chip per session that n
   - 🟢 green — a completed reply you haven't read yet;
   - 🔴 red — the last reply ended in an error.
 - **Click a chip** to jump straight to that session.
-- Running sessions sort first; up to 24 chips are shown. When nothing needs attention, the bar hides itself and the header returns to its normal position.
+- **Pin a task** with the 📌 button at the chip's right edge: a pinned task stays in the bar even after it completes and you open it (shown with a gray idle dot). Click the pin again to release it. Pins persist across reloads and are cleaned up when their session is deleted.
+- Running sessions sort first; up to 24 chips are shown. When nothing needs attention and nothing is pinned, the bar hides itself and the header returns to its normal position.
 
 ## Install
 
@@ -35,7 +36,7 @@ Enable the bundle in **Settings → Plugins**; the bar appears automatically.
 
 ## 中文简介
 
-在会话头部上方加一条细任务栏，横列展示所有工作空间中值得关注的会话：工作空间标签 + 会话标题 + 与侧边栏一致的状态点（运行中蓝色呼吸、待审批琥珀、未读完成绿色、末条回复出错红色）。点击胶囊即跳转对应会话；运行中排最前，最多 24 个；无状态可展示时自动隐藏。纯前端插件，宿主端零开销，不上传任何数据。
+在会话头部上方加一条细任务栏，横列展示所有工作空间中值得关注的会话：工作空间标签 + 会话标题 + 与侧边栏一致的状态点（运行中蓝色呼吸、待审批琥珀、未读完成绿色、末条回复出错红色）。点击胶囊即跳转对应会话；点击胶囊右侧的钉子可钉住任务——完成后点击查看也不会从任务栏移除（灰色空闲点），再点取消。钉子状态保存在浏览器本地，刷新不丢，会话删除自动清理。运行中排最前，最多 24 个；无状态且无钉子时自动隐藏。纯前端插件，宿主端零开销，不上传任何数据。
 
 ## License
 
