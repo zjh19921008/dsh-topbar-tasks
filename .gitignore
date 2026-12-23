@@ -1,0 +1,5 @@
+# Local debugging probes — never ship
+_*.js
+_slots_src/
+node_modules/
+*.tgz

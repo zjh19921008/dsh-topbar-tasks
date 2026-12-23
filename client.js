@@ -1,0 +1,244 @@
+window.__ModuleLoader__.load({
+  id: 'dsh-topbar-tasks',
+  factory: (require) => {
+    let React = require('react');
+    let react_jsx_runtime = require('react/jsx-runtime');
+
+    const NS = 'topbarTasks';
+
+    const BAR_HEIGHT = 30;
+
+    const CSS = [
+      // Absolute inside conversation .root (position:relative), spanning its full width above the header.
+      `.tb-bar{position:absolute;top:0;left:0;right:0;height:${BAR_HEIGHT}px;z-index:30;display:flex;align-items:center;`,
+      'gap:6px;padding:4px 10px;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;',
+      'background:var(--dsw-alias-bg-surface,rgba(22,22,26,.92));border-bottom:1px solid var(--dsw-alias-border,rgba(255,255,255,.08));',
+      'backdrop-filter:blur(8px);font-size:12px;line-height:1.4;scrollbar-width:none;}',
+      '.tb-bar::-webkit-scrollbar{display:none;}',
+      '.tb-label{flex:none;color:var(--dsw-alias-text-secondary,#9a9aa5);padding-right:2px;white-space:nowrap;}',
+      '.tb-chip{flex:none;display:inline-flex;align-items:center;gap:5px;max-width:240px;',
+      'padding:2px 9px;border-radius:999px;cursor:pointer;white-space:nowrap;',
+      'background:var(--dsw-alias-bg-raised,rgba(255,255,255,.06));border:1px solid transparent;',
+      'color:var(--dsw-alias-text-primary,#e6e6ec);transition:border-color .12s,background .12s;}',
+      '.tb-chip:hover{border-color:var(--dsw-alias-accent,#4c8dff);background:var(--dsw-alias-bg-hover,rgba(255,255,255,.10));}',
+      '.tb-ws{flex:none;font-weight:600;font-size:11px;padding:0 5px;border-radius:4px;',
+      'background:var(--dsw-alias-tag-bg,rgba(76,141,255,.16));color:var(--dsw-alias-tag-fg,#8ab4ff);',
+      'max-width:110px;overflow:hidden;text-overflow:ellipsis;}',
+      '.tb-title{overflow:hidden;text-overflow:ellipsis;}',
+      '.tb-dot{flex:none;width:8px;height:8px;border-radius:50%;corner-shape:round;}',
+      '.tb-dot-ongoing{background:var(--dsw-alias-state-business-primary,#3b82f6);animation:tb-pulse 1.2s ease-in-out infinite;}',
+      '.tb-dot-warning{background:var(--dsw-alias-state-warn-primary,#f59e0b);}',
+      '.tb-dot-done{background:var(--dsw-alias-state-success-primary,#22c55e);}',
+      '.tb-dot-error{background:var(--dsw-alias-state-error-primary,#ef4444);}',
+      '@keyframes tb-pulse{0%,100%{opacity:1}50%{opacity:.35}}',
+      // Push the conversation header down when our bar is present. Scoped to data-phase roots so other pages' headers are unaffected.
+      `div[data-phase]:has([data-topbar-tasks]) header[data-window-drag]{margin-top:${BAR_HEIGHT}px;}`,
+    ].join('');
+
+    /** Sidebar-style dot state for one session row (mirrors sessionNode/sessionStatuses in dsh-client-ui-workspace). */
+    function dotState(summary, status, lastTurn) {
+      const kind = status && status.pendingInteraction ? status.pendingInteraction.kind : undefined;
+      if (kind === 'approval' || kind === 'plan-review' || kind === 'question') return 'warning';
+      const running = status ? status.running : summary.running;
+      if (running === true) return 'ongoing';
+      // User-approved rule: the LAST reply ended in an error → red dot.
+      // chat snapshot carries a `turn-error` node per failed turn (dsh-client-ui-chat).
+      if (lastTurn != null && lastTurn.error != null) return 'error';
+      if (status && status.completionUnread === true) return 'done';
+      return null;
+    }
+
+    /**
+     * Watches the `chat` conversation target of every materialized session and
+     * publishes Map<sessionId, {error:{code,message}|null}>.
+     * Bindings are borrow-only (sessions.binding returns undefined until a
+     * session is retained/opened), so unopened sessions have no error dot until
+     * they are opened somewhere; retaining them all here would open one live
+     * host stream per session, which is too heavy for a top bar.
+     */
+    function createTurnWatcher(ctx) {
+      const listeners = new Map(); // sessionId -> unsubscribe
+      let cache = new Map();       // sessionId -> {error:{code,message}|null} | null
+      const subscribers = new Set();
+      let timer = null;
+      let disposed = false;
+      const notify = () => { for (const l of subscribers) l(); };
+      const bump = () => {
+        if (timer == null && !disposed) {
+          timer = setTimeout(() => { timer = null; recompute(); notify(); }, 150);
+        }
+      };
+      const computeOne = (id) => {
+        let snap;
+        try { snap = ctx.uiConversation.binding(id).target('chat').getSnapshot(); } catch { return null; }
+        if (!snap) return null;
+        let errorTurn = -1, error = null;
+        const nodes = snap.nodes.values();
+        for (let i = nodes.length - 1; i >= 0; i--) {
+          const n = nodes[i];
+          if (n.kind === 'turn-error') { errorTurn = n.data.turn; error = { code: n.data.code, message: n.data.message }; break; }
+        }
+        // A turn opened after the failed one means the error is no longer the last reply.
+        const order = snap.timeline && snap.timeline.turnOrder;
+        if (error != null && order && order.length && order[order.length - 1] > errorTurn) error = null;
+        return { error };
+      };
+      const recompute = () => {
+        // Copy-on-write: useSyncExternalStoreWithSelector skips the selector when
+        // getSnapshot() returns the same reference, so mutating one Map in place
+        // would freeze every chip at its mount-time value. Publish a new Map.
+        const next = new Map();
+        for (const id of listeners.keys()) next.set(id, computeOne(id));
+        cache = next;
+      };
+      const sync = () => {
+        if (disposed) return;
+        const ids = new Set(ctx.sessions.list.getSnapshot().ids);
+        let changed = false;
+        for (const [id, off] of listeners) {
+          if (!ids.has(id)) { off(); listeners.delete(id); changed = true; }
+        }
+        for (const id of ids) {
+          if (listeners.has(id)) continue;
+          let binding;
+          try { binding = ctx.uiConversation.binding(id); } catch { continue; }
+          const source = binding.target('chat');
+          const stop = source.subscribe(bump);
+          listeners.set(id, stop);
+          changed = true;
+        }
+        if (changed) { recompute(); notify(); }
+      };
+      const offList = ctx.sessions.list.subscribe(sync);
+      sync();
+      return {
+        getSnapshot() { return cache; },
+        subscribe(listener) { subscribers.add(listener); return () => { subscribers.delete(listener); }; },
+        dispose() {
+          disposed = true;
+          if (timer != null) clearTimeout(timer);
+          offList();
+          for (const off of listeners.values()) off();
+          listeners.clear();
+          subscribers.clear();
+          cache = new Map();
+        },
+      };
+    }
+
+    function TopBarTasks(props) {
+      const { useSessions, useSessionStatus, useWorkspaces, useTurnErrors } = props;
+      const t = typeof props.t === 'function' ? props.t : (k) => (k === 'label' ? '任务' : '运行中的任务');
+
+      // Own the CSS once; header margin is driven by :has([data-topbar-tasks]) so it auto-clears when rows empty.
+      React.useLayoutEffect(() => {
+        const style = document.createElement('style');
+        style.textContent = CSS;
+        document.head.appendChild(style);
+        return () => { style.remove(); };
+      }, []);
+
+      const list = useSessions((s) => s);
+      const statuses = useSessionStatus((s) => s);
+      const errors = useTurnErrors ? useTurnErrors((m) => m, (a, b) => a === b) : null;
+      const snap = useWorkspaces((s) => s);
+      const workspaces = snap.items;
+
+      const wsTitleById = React.useMemo(() => {
+        const m = new Map();
+        for (const w of workspaces) m.set(w.workspaceId, w.title || w.path.split(/[\\/]/).pop() || w.path);
+        return m;
+      }, [workspaces]);
+
+      const wsTitleBySession = React.useMemo(() => {
+        const m = new Map();
+        for (const w of workspaces) {
+          const label = w.title || w.path.split(/[\\/]/).pop() || w.path;
+          for (const sid of w.sessionIds) m.set(sid, label);
+        }
+        return m;
+      }, [workspaces]);
+
+      const archived = React.useMemo(() => new Set(snap.archivedSessionIds), [snap.archivedSessionIds]);
+
+      const rows = React.useMemo(() => {
+        const out = [];
+        for (const id of list.ids) {
+          const summary = list.byId[id];
+          if (!summary || summary.blank || summary.origin === 'subagent' || archived.has(id)) continue;
+          const status = statuses.get ? statuses.get(id) : statuses[id];
+          const turn = errors && (errors.get ? errors.get(id) : errors[id]);
+          const state = dotState(summary, status, turn);
+          if (state === null) continue;
+          const ws = wsTitleBySession.get(id)
+            ?? (summary.cwd ? summary.cwd.split(/[\\/]/).pop() : '');
+          out.push({
+            id,
+            state,
+            ws,
+            title: (summary.title && String(summary.title).trim()) || summary.displayTitle || id,
+            updatedAt: summary.updatedAt || 0,
+          });
+        }
+        out.sort((a, b) => (a.state === 'ongoing' ? 0 : 1) - (b.state === 'ongoing' ? 0 : 1) || b.updatedAt - a.updatedAt);
+        return out.slice(0, 24);
+      }, [list, statuses, archived, wsTitleBySession, errors]);
+
+      if (rows.length === 0) return null;
+
+      const open = (id) => {
+        try { props.openSession?.(id); } catch {}
+      };
+
+      return react_jsx_runtime.jsx('div', {
+        className: 'tb-bar',
+        'data-topbar-tasks': '',
+        role: 'navigation',
+        'aria-label': t('barLabel'),
+        children: [
+          react_jsx_runtime.jsx('span', { className: 'tb-label', children: t('label') }),
+          ...rows.map((r) => react_jsx_runtime.jsxs('button', {
+            type: 'button',
+            className: 'tb-chip',
+            title: r.ws ? r.ws + ' / ' + r.title : r.title,
+            onClick: () => open(r.id),
+            children: [
+              react_jsx_runtime.jsx('span', { className: 'tb-dot tb-dot-' + r.state }),
+              r.ws ? react_jsx_runtime.jsx('span', { className: 'tb-ws', children: r.ws }) : null,
+              react_jsx_runtime.jsx('span', { className: 'tb-title', children: r.title }),
+            ],
+          }, r.id)),
+        ],
+      });
+    }
+
+    function apply(ctx) {
+      ctx.effect(() => ctx.locale.register(NS, {
+        zh: { label: '任务', barLabel: '运行中的任务' },
+        en: { label: 'Tasks', barLabel: 'Running tasks' },
+      }), 'topbar-tasks:dictionaries');
+
+      const watcher = createTurnWatcher(ctx);
+      ctx.effect(() => () => watcher.dispose(), 'topbar-tasks:turn-watcher');
+
+      // Register into conversation.header.leading (root-scope list slot). The bar renders position:absolute
+      // against .root, spanning full width above the header. One-shot ctx.effect avoids re-registration collisions.
+      ctx.effect(
+        () => ctx.slots.register(
+          { name: 'conversation.header.leading', id: 'topbar-tasks', locale: NS, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id), hooks: { turnErrors: watcher } }) },
+          TopBarTasks,
+        ),
+        'topbar-tasks:header-leading',
+      );
+    }
+
+    // Client cordis registry accepts a function or {apply} object directly.
+    // A symbol-keyed wrapper object is not understood by the browser loader
+    // (unwrapExports only handles .default/__esModule) and fails registration.
+    return {
+      name: 'dsh-topbar-tasks',
+      inject: ['locale', 'slots', 'sessions', 'uiConversation', 'uiWorkspace'],
+      apply,
+    };
+  },
+});

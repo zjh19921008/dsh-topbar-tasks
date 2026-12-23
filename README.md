@@ -1,0 +1,46 @@
+# dsh-topbar-tasks
+
+A slim task bar for the [DeepSeek Harness](https://github.com/deepseek-ai) Web GUI that keeps every session worth watching in view — across all workspaces, without opening the sidebar.
+
+![Task bar above the conversation header](assets/screenshot-1.png)
+
+## What it does
+
+The bar sits above the conversation header and shows one chip per session that needs attention:
+
+- **Workspace tag + session title** on every chip, so you always know where a task lives.
+- **Sidebar-style status dots**:
+  - 🔵 pulsing blue — the session is running;
+  - 🟠 amber — an approval, plan review, or question is waiting for you;
+  - 🟢 green — a completed reply you haven't read yet;
+  - 🔴 red — the last reply ended in an error.
+- **Click a chip** to jump straight to that session.
+- Running sessions sort first; up to 24 chips are shown. When nothing needs attention, the bar hides itself and the header returns to its normal position.
+
+## Install
+
+```sh
+dsh plugin --profile web add dsh-topbar-tasks
+```
+
+Or from GitHub source:
+
+```sh
+dsh plugin --profile web add github:zjh19921008/dsh-topbar-tasks
+```
+
+Enable the bundle in **Settings → Plugins**; the bar appears automatically.
+
+## Notes and limits
+
+- The red error dot borrows existing chat-stream bindings: a session shows its error state once its chat has been opened somewhere. The watcher never opens one live stream per session, keeping the bar cheap.
+- Archived, blank, and subagent sessions are excluded.
+- Client-only plugin: the host entry does no work; all logic runs in the browser. No data leaves your machine.
+
+## 中文简介
+
+在会话头部上方加一条细任务栏，横列展示所有工作空间中值得关注的会话：工作空间标签 + 会话标题 + 与侧边栏一致的状态点（运行中蓝色呼吸、待审批琥珀、未读完成绿色、末条回复出错红色）。点击胶囊即跳转对应会话；运行中排最前，最多 24 个；无状态可展示时自动隐藏。纯前端插件，宿主端零开销，不上传任何数据。
+
+## License
+
+MIT

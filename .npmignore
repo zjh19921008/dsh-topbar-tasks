@@ -1,0 +1,5 @@
+_*
+_slots_src
+node_modules
+*.tgz
+.gitignore

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Top bar tasks",
+    "description": "Adds a slim task bar above the conversation header that lists sessions needing attention across all workspaces. Each chip shows the workspace tag, the session title, and a sidebar-style status dot: pulsing blue while running, amber when an approval/plan-review/question is pending, green for unread completed replies, red when the last reply ended in an error. Click a chip to jump to that session. Usage: install and enable the bundle; the bar appears automatically whenever at least one session has a state worth showing, and disappears when none do. Limits: error dots require the session's chat stream to be opened somewhere (the watcher borrows existing bindings instead of opening one stream per session); archived, blank, and subagent sessions are excluded; at most 24 chips are shown, running sessions first.",
+    "detail": "docs/DETAIL.md"
+  }
+}

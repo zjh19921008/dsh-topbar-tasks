@@ -1,0 +1,1 @@
+![Task bar above the conversation header showing workspace tags, session titles, and status dots](preview.svg)

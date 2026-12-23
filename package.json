@@ -1,0 +1,40 @@
+{
+  "name": "dsh-topbar-tasks",
+  "version": "0.1.0",
+  "description": "顶边栏：横列显示运行中的任务状态（工作空间 tag + 任务名 + 侧边栏同款状态点）",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale",
+    "docs",
+    "assets",
+    "screenshots.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": ["dsh-plugin"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zjh19921008/dsh-topbar-tasks.git"
+  },
+  "dsh": {
+    "type": "bundle",
+    "client": {
+      "platform": "web",
+      "immediately": true
+    },
+    "bundle": {
+      "patch": ["cordis.patch.yml"]
+    }
+  }
+}
