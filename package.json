@@ -1,6 +1,6 @@
 {
   "name": "dsh-topbar-tasks",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "顶边栏：横列显示运行中的任务状态（工作空间 tag + 任务名 + 侧边栏同款状态点）",
   "main": "index.js",
   "exports": {

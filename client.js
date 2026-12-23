@@ -138,22 +138,28 @@ window.__ModuleLoader__.load({
      * Pin store: sessions the user pinned stay in the bar even after their dot
      * state clears (task finished and read). Persisted per browser profile;
      * copy-on-write Set so useSyncExternalStoreWithSelector sees new references.
+     * subscribe() yields a bound listener, matching the snapshot-store contract
+     * ctx.contextMenus.observe sources expect (listener already receives the value).
      */
     function createPinStore() {
       const KEY = 'dsh-topbar-tasks:pins';
       let pins;
       try { pins = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { pins = new Set(); }
-      const subscribers = new Set();
+      const subscribers = new Map(); // wrapper -> original listener
       const persist = () => { try { localStorage.setItem(KEY, JSON.stringify([...pins])); } catch {} };
       return {
         getSnapshot() { return pins; },
-        subscribe(listener) { subscribers.add(listener); return () => { subscribers.delete(listener); }; },
+        subscribe(listener) {
+          const wrapped = () => { listener(pins); };
+          subscribers.set(wrapped, listener);
+          return () => { subscribers.delete(wrapped); };
+        },
         toggle(id) {
           const next = new Set(pins);
           if (next.has(id)) next.delete(id); else next.add(id);
           pins = next;
           persist();
-          for (const l of subscribers) l();
+          for (const w of subscribers.keys()) w();
         },
         prune(validIds) {
           let changed = false;
@@ -162,9 +168,41 @@ window.__ModuleLoader__.load({
           if (!changed) return;
           pins = next;
           persist();
-          for (const l of subscribers) l();
+          for (const w of subscribers.keys()) w();
         },
       };
+    }
+
+    /**
+     * Register one pin/unpin action on every context menu whose target carries
+     * a `sessionId` (sidebar session rows target:'session', header menus target:'sessionHeader').
+     * observe includes the locale dictionary and the pin store so an open menu
+     * re-resolves its label live (ctx-menu registry calls input.subscribe(prepare)).
+     */
+    function registerSessionPinMenu(ctx, pinStore) {
+      const t = ctx.locale.bind(NS);
+      const resolve = (target) => {
+        if (!target || typeof target.sessionId !== 'string') return [];
+        const pinned = pinStore.getSnapshot().has(target.sessionId);
+        return [{
+          id: 'topbar',
+          label: t(pinned ? 'menu.unpin' : 'menu.pin'),
+          icon: { key: NS + '.pin' },
+          run: () => { pinStore.toggle(target.sessionId); },
+        }];
+      };
+      for (const kind of ['session', 'sessionHeader']) {
+        ctx.effect(
+          () => ctx.contextMenus.register({
+            id: 'topbar-tasks.' + kind,
+            target: kind,
+            order: 900,
+            observe: () => [ctx.locale, pinStore],
+            resolve,
+          }),
+          'topbar-tasks:context-menu:' + kind,
+        );
+      }
     }
 
     function TopBarTasks(props) {
@@ -303,14 +341,34 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, {
-        zh: { label: '任务', barLabel: '运行中的任务', pin: '钉住：完成后保留在任务栏', unpin: '取消钉住' },
-        en: { label: 'Tasks', barLabel: 'Running tasks', pin: 'Pin: keep in the bar after completion', unpin: 'Unpin' },
+        // NOTE: DSH locale dictionaries are FLAT — keys like "menu.copyMarkdown" are literal
+        // strings (see dsh-session-log-export bundle). Nested objects do not resolve: t('menu.pin')
+        // would return the raw key. Keep dotted keys flat.
+        zh: { label: '任务', barLabel: '运行中的任务', pin: '钉住：完成后保留在任务栏', unpin: '取消钉住', 'menu.pin': '加入顶部任务栏', 'menu.unpin': '移出顶部任务栏' },
+        en: { label: 'Tasks', barLabel: 'Running tasks', pin: 'Pin: keep in the bar after completion', unpin: 'Unpin', 'menu.pin': 'Add to top task bar', 'menu.unpin': 'Remove from top task bar' },
       }), 'topbar-tasks:dictionaries');
+
+      // Context-menu icon key (contextMenu.icon list slot, root scope).
+      const PinIcon = () => react_jsx_runtime.jsx('svg', {
+        viewBox: '0 0 16 16',
+        'aria-hidden': true,
+        width: 14,
+        height: 14,
+        fill: 'currentColor',
+        children: react_jsx_runtime.jsx('path', {
+          d: 'M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18c.16.63.24 1.29.22 1.95-.02.66-.14 1.32-.37 1.94a.5.5 0 0 1-.82.19l-2.83-2.83-3.53 3.53a.5.5 0 0 1-.707-.707l3.53-3.53-2.83-2.83a.5.5 0 0 1 .19-.82c.62-.23 1.28-.35 1.94-.37.66-.02 1.32.06 1.95.22l3.18-3.18-.71-.71a.5.5 0 0 1 .146-.853z',
+        }),
+      });
+      ctx.effect(
+        () => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: NS + '.pin' }, PinIcon)),
+        'topbar-tasks:menu-icon',
+      );
 
       const watcher = createTurnWatcher(ctx);
       ctx.effect(() => () => watcher.dispose(), 'topbar-tasks:turn-watcher');
 
       const pinStore = createPinStore();
+      registerSessionPinMenu(ctx, pinStore);
       // Drop pins whose session no longer exists (deleted), so storage never accumulates ghosts.
       const prunePins = () => pinStore.prune(new Set(ctx.sessions.list.getSnapshot().ids));
       const offPrune = ctx.sessions.list.subscribe(prunePins);
@@ -333,7 +391,7 @@ window.__ModuleLoader__.load({
     // (unwrapExports only handles .default/__esModule) and fails registration.
     return {
       name: 'dsh-topbar-tasks',
-      inject: ['locale', 'slots', 'sessions', 'uiConversation', 'uiWorkspace'],
+      inject: ['locale', 'slots', 'sessions', 'uiConversation', 'uiWorkspace', 'contextMenus'],
       apply,
     };
   },
