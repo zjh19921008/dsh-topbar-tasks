@@ -140,35 +140,81 @@ window.__ModuleLoader__.load({
      * copy-on-write Set so useSyncExternalStoreWithSelector sees new references.
      * subscribe() yields a bound listener, matching the snapshot-store contract
      * ctx.contextMenus.observe sources expect (listener already receives the value).
+     *
+     * Persistence model: pins are stored as {id, title, ts} records that SURVIVE
+     * refresh. A pin whose session is not currently in sessions.list stays in
+     * storage — on a fresh page load the sidebar only materializes sessions once
+     * they are opened, so pruning on absence would wipe every pin (this was the
+     * original bug). Records still unseen after PIN_TTL_MS across successive
+     * loads are dropped (covers deleted/archived sessions the client never
+     * announces). Titles are cached so a chip shows its name immediately even
+     * before the session summary has loaded.
      */
-    function createPinStore() {
+    const PIN_TTL_MS = 14 * 24 * 3600 * 1000;
+
+    function createPinStore(ctx) {
       const KEY = 'dsh-topbar-tasks:pins';
-      let pins;
-      try { pins = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { pins = new Set(); }
+      let pins = new Map(); // sessionId -> {title, ts}
+      try {
+        const raw = JSON.parse(localStorage.getItem(KEY) || '[]');
+        const now = Date.now();
+        if (Array.isArray(raw)) {
+          for (const item of raw) {
+            if (typeof item === 'string') { pins.set(item, { title: '', ts: now }); continue; } // v0.2.0 format
+            if (item && typeof item.id === 'string') pins.set(item.id, { title: item.title || '', ts: item.ts || now });
+          }
+        }
+      } catch { pins = new Map(); }
       const subscribers = new Map(); // wrapper -> original listener
-      const persist = () => { try { localStorage.setItem(KEY, JSON.stringify([...pins])); } catch {} };
+      let view = new Set(pins.keys());
+      let persistTimer = null;
+      const notify = () => { for (const w of subscribers.keys()) w(); };
+      const setPins = (next) => {
+        pins = next;
+        view = new Set(pins.keys());
+        if (persistTimer == null) {
+          persistTimer = setTimeout(() => {
+            persistTimer = null;
+            try { localStorage.setItem(KEY, JSON.stringify([...pins].map(([id, m]) => ({ id, title: m.title, ts: m.ts })))); } catch {}
+          }, 250);
+        }
+        notify();
+      };
       return {
-        getSnapshot() { return pins; },
+        getSnapshot() { return view; },
+        titleOf(id) { return pins.get(id)?.title || ''; },
         subscribe(listener) {
-          const wrapped = () => { listener(pins); };
+          const wrapped = () => { listener(view); };
           subscribers.set(wrapped, listener);
           return () => { subscribers.delete(wrapped); };
         },
-        toggle(id) {
-          const next = new Set(pins);
-          if (next.has(id)) next.delete(id); else next.add(id);
-          pins = next;
-          persist();
-          for (const w of subscribers.keys()) w();
+        toggle(id, title) {
+          const next = new Map(pins);
+          if (next.has(id)) next.delete(id); else next.set(id, { title: title || '', ts: Date.now() });
+          setPins(next);
         },
-        prune(validIds) {
+        /** Refresh cached title / last-seen timestamp for live sessions. */
+        touch() {
+          const list = ctx.sessions.list.getSnapshot();
+          const now = Date.now();
           let changed = false;
-          const next = new Set();
-          for (const id of pins) { if (validIds.has(id)) next.add(id); else changed = true; }
-          if (!changed) return;
-          pins = next;
-          persist();
-          for (const w of subscribers.keys()) w();
+          const next = new Map(pins);
+          for (const id of list.ids) {
+            const rec = next.get(id);
+            if (!rec) continue;
+            const summary = list.byId[id];
+            const title = (summary?.title && String(summary.title).trim()) || summary?.displayTitle || rec.title;
+            if (title !== rec.title || now - rec.ts > 60 * 1000) { next.set(id, { title, ts: now }); changed = true; }
+          }
+          if (changed) setPins(next);
+        },
+        /** Sweep records unseen for longer than PIN_TTL_MS (runs at startup). */
+        sweep() {
+          const cutoff = Date.now() - PIN_TTL_MS;
+          let changed = false;
+          const next = new Map();
+          for (const [id, rec] of pins) { if (rec.ts >= cutoff) next.set(id, rec); else changed = true; }
+          if (changed) setPins(next);
         },
       };
     }
@@ -188,7 +234,7 @@ window.__ModuleLoader__.load({
           id: 'topbar',
           label: t(pinned ? 'menu.unpin' : 'menu.pin'),
           icon: { key: NS + '.pin' },
-          run: () => { pinStore.toggle(target.sessionId); },
+          run: () => { pinStore.toggle(target.sessionId, target.displayTitle); },
         }];
       };
       for (const kind of ['session', 'sessionHeader']) {
@@ -243,24 +289,29 @@ window.__ModuleLoader__.load({
 
       const rows = React.useMemo(() => {
         const out = [];
-        for (const id of list.ids) {
+        // Sessions materialized in the sidebar (live status/title) plus pinned ids
+        // that survived a refresh but are not loaded yet — those render from the
+        // cached pin record so the bar is never empty after reload.
+        const ids = new Set(list.ids);
+        if (pins) for (const id of pins) ids.add(id);
+        for (const id of ids) {
           const summary = list.byId[id];
-          if (!summary || summary.blank || summary.origin === 'subagent' || archived.has(id)) continue;
-          const status = statuses.get ? statuses.get(id) : statuses[id];
+          if (summary && (summary.blank || summary.origin === 'subagent') || archived.has(id)) continue;
+          const status = summary && (statuses.get ? statuses.get(id) : statuses[id]);
           const turn = errors && (errors.get ? errors.get(id) : errors[id]);
-          const state = dotState(summary, status, turn);
-          const pinned = pins.has(id);
+          const state = summary ? dotState(summary, status, turn) : null;
+          const pinned = pins && pins.has(id);
           // Pinned rows survive completion/read; unpinned rows only show while they need attention.
           if (state === null && !pinned) continue;
           const ws = wsTitleBySession.get(id)
-            ?? (summary.cwd ? summary.cwd.split(/[\\/]/).pop() : '');
+            ?? (summary && summary.cwd ? summary.cwd.split(/[\\/]/).pop() : '');
           out.push({
             id,
             state: state || 'idle',
             pinned,
             ws,
-            title: (summary.title && String(summary.title).trim()) || summary.displayTitle || id,
-            updatedAt: summary.updatedAt || 0,
+            title: (summary && ((summary.title && String(summary.title).trim()) || summary.displayTitle)) || props.pinTitle?.(id) || id,
+            updatedAt: (summary && summary.updatedAt) || 0,
           });
         }
         out.sort((a, b) => (a.state === 'ongoing' ? 0 : 1) - (b.state === 'ongoing' ? 0 : 1) || b.updatedAt - a.updatedAt);
@@ -367,19 +418,22 @@ window.__ModuleLoader__.load({
       const watcher = createTurnWatcher(ctx);
       ctx.effect(() => () => watcher.dispose(), 'topbar-tasks:turn-watcher');
 
-      const pinStore = createPinStore();
+      const pinStore = createPinStore(ctx);
       registerSessionPinMenu(ctx, pinStore);
-      // Drop pins whose session no longer exists (deleted), so storage never accumulates ghosts.
-      const prunePins = () => pinStore.prune(new Set(ctx.sessions.list.getSnapshot().ids));
-      const offPrune = ctx.sessions.list.subscribe(prunePins);
-      prunePins();
-      ctx.effect(() => offPrune, 'topbar-tasks:pin-prune');
+      // Pins survive refresh: only drop a pin when the host reports the session is
+      // truly gone (deleted/archived → `session-remove` on the sessions.list source),
+      // or when its record has been unseen for PIN_TTL_MS across loads.
+      ctx.effect(() => {
+        pinStore.sweep();
+        const offList = ctx.sessions.list.subscribe(pinStore.touch);
+        return () => { offList(); };
+      }, 'topbar-tasks:pin-persist');
 
       // Register into conversation.header.leading (root-scope list slot). The bar renders position:absolute
       // against .root, spanning full width above the header. One-shot ctx.effect avoids re-registration collisions.
       ctx.effect(
         () => ctx.slots.register(
-          { name: 'conversation.header.leading', id: 'topbar-tasks', locale: NS, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id), togglePin: (id) => pinStore.toggle(id), hooks: { turnErrors: watcher, pins: pinStore } }) },
+          { name: 'conversation.header.leading', id: 'topbar-tasks', locale: NS, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id), togglePin: (id) => pinStore.toggle(id, pinStore.titleOf(id)), pinTitle: (id) => pinStore.titleOf(id), hooks: { turnErrors: watcher, pins: pinStore } }) },
           TopBarTasks,
         ),
         'topbar-tasks:header-leading',
