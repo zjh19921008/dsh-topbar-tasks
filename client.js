@@ -301,8 +301,13 @@ window.__ModuleLoader__.load({
           const turn = errors && (errors.get ? errors.get(id) : errors[id]);
           const state = summary ? dotState(summary, status, turn) : null;
           const pinned = pins && pins.has(id);
-          // Pinned rows survive completion/read; unpinned rows only show while they need attention.
-          if (state === null && !pinned) continue;
+          // Visibility rule: any live signal (running / awaiting input / error / unread-done)
+          // keeps the chip regardless of pin — so unpinning a RUNNING task does NOT remove
+          // it; it stays until its state clears naturally (same as a never-pinned task).
+          // Pin adds two things only: persistence past completion/read, and rendering from
+          // cache while the session isn't loaded yet. A pinned-but-UNLOADED row has no live
+          // status to fall back on, so once unpinned it disappears immediately.
+          if (state === null && !pinned) continue; // covers unloaded rows too: state is null when summary==null
           const ws = wsTitleBySession.get(id)
             ?? (summary && summary.cwd ? summary.cwd.split(/[\\/]/).pop() : '');
           out.push({
