@@ -6,6 +6,7 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./package.json": "./package.json",
     "./icon": "./icon.svg",
     "./locale/*.json": "./locale/*.json"
   },
@@ -21,7 +22,11 @@
     "README.md",
     "LICENSE"
   ],
-  "keywords": ["dsh-plugin"],
+  "keywords": ["dsh", "deepseek-harness", "dsh-plugin", "topbar", "tasks"],
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.2 <0.3.0-0 || >=0.3.0-alpha.1"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
