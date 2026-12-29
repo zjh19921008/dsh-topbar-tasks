@@ -1,0 +1,36 @@
+﻿name: Publish bundle to npm
+
+# Fires when a GitHub Release is published (and on manual dispatch).
+# Publishing is selective and idempotent: scripts/npm-publish.mjs skips the
+# bundle whose exact name@version already exists on npm, so re-runs are no-ops.
+# Authentication is npm OIDC trusted publishing: the job exchanges this
+# workflow's GitHub OIDC token for a short-lived npm credential, so no npm
+# token is stored anywhere. The package needs a one-time trusted-publisher
+# entry on npmjs.com naming this repository and workflow file:
+#   provider: GitHub Actions · owner: zjh19921008 · repo: dsh-topbar-tasks
+#   workflow: publish-npm.yml · Environment: (empty) · allow direct npm publish
+# The first publish must happen within two days of creating that entry or it
+# expires and must be recreated. Manage entries with `npm trust github ...`
+# (npm >= 11.15, needs an interactive 2FA challenge).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Upgrade npm (trusted publishing needs a recent CLI)
+        run: npm install -g npm@latest
+      - name: Publish bundle if not on npm yet
+        run: node scripts/npm-publish.mjs
