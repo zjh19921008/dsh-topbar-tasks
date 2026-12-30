@@ -1,5 +1,1 @@
 ![Task bar above the conversation header showing workspace tags, session titles, and status dots](preview.svg)
-
-![Floating vertical task card in the bottom-right corner on non-conversation pages](preview-float.svg)
-
-On non-conversation pages (Plugins, Plugin Market, Skills, Context Insights, Sync, settings) there is no header task bar; instead a small floating card docks to the bottom-right corner with the same task list. It stays collapsed into a badge ("Tasks" + live count) until hovered or keyboard-focused. Each row shows a status dot, workspace tag, title and pin button — click a row to jump into that session. At most 4 rows are visible; more tasks scroll inside the card with the mouse wheel. The card hides itself while any conversation page is open (the top bar owns that view) and when there is nothing to show.

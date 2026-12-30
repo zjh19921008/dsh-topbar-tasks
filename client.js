@@ -7,48 +7,6 @@ window.__ModuleLoader__.load({
     const NS = 'topbarTasks';
 
     const BAR_HEIGHT = 30;
-    const FLOAT_MAX_VISIBLE = 4;   // floating card shows at most this many rows, then scrolls
-    const FLOAT_ROW_H = 28;        // px per row incl. gap — keep in sync with .tf-row CSS
-    const FLOAT_GAP = 4;
-
-    /** Shared chip markup for the top bar and the floating card (dots / pin icon). */
-    function TaskChip(r, t, open, togglePin) {
-      return react_jsx_runtime.jsxs('button', {
-        type: 'button',
-        className: 'tb-chip',
-        title: r.ws ? r.ws + ' / ' + r.title : r.title,
-        onClick: () => open(r.id),
-        children: [
-          react_jsx_runtime.jsx('span', { className: 'tb-dot tb-dot-' + r.state }),
-          r.ws ? react_jsx_runtime.jsx('span', { className: 'tb-ws', children: r.ws }) : null,
-          react_jsx_runtime.jsx('span', { className: 'tb-title', children: r.title }),
-          react_jsx_runtime.jsx('span', {
-            role: 'button',
-            tabIndex: 0,
-            className: 'tb-pin' + (r.pinned ? ' tb-pin-on' : ''),
-            title: r.pinned ? t('unpin') : t('pin'),
-            'aria-label': r.pinned ? t('unpin') : t('pin'),
-            'aria-pressed': r.pinned,
-            onClick: (e) => { e.stopPropagation(); togglePin?.(r.id); },
-            onKeyDown: (e) => {
-              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); togglePin?.(r.id); }
-            },
-            children: PIN_SVG,
-          }),
-        ],
-      }, r.id);
-    }
-
-    const PIN_SVG = react_jsx_runtime.jsx('svg', {
-      viewBox: '0 0 16 16',
-      width: 12,
-      height: 12,
-      style: { width: '12px', height: '12px', minWidth: '12px', minHeight: '12px', maxWidth: '12px', maxHeight: '12px' },
-      'aria-hidden': true,
-      children: react_jsx_runtime.jsx('path', {
-        d: 'M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18c.16.63.24 1.29.22 1.95-.02.66-.14 1.32-.37 1.94a.5.5 0 0 1-.82.19l-2.83-2.83-3.53 3.53a.5.5 0 0 1-.707-.707l3.53-3.53-2.83-2.83a.5.5 0 0 1 .19-.82c.62-.23 1.28-.35 1.94-.37.66-.02 1.32.06 1.95.22l3.18-3.18-.71-.71a.5.5 0 0 1 .146-.853z',
-      }),
-    });
 
     const CSS = [
       // Absolute inside conversation .root (position:relative), spanning its full width above the header.
@@ -69,12 +27,7 @@ window.__ModuleLoader__.load({
       '.tb-chip:hover .tb-pin{opacity:.9;}',
       '.tb-pin:hover{color:var(--dsw-alias-accent,#4c8dff);opacity:1;}',
       '.tb-pin-on{opacity:1;color:var(--dsw-alias-accent,#4c8dff);transform:rotate(-45deg);}',
-      // Hard rule: the host's global stylesheet sizes bare `svg{width:.875em…}`.
-      // Inline styles beat it only if they win specificity — attribute width alone
-      // does NOT (observed: a full-panel pin glyph over the sidebar persisted past
-      // width/height attributes). PinIcon / PIN_SVG therefore set explicit px inline
-      // styles, and this belt caps any stray svg inside our own subtrees as backup.
-      '.tb-pin svg,.tf-root svg{display:block;width:12px;height:12px;fill:currentColor;max-width:14px;max-height:14px;}',
+      '.tb-pin svg{display:block;width:12px;height:12px;fill:currentColor;}',
       '.tb-ws{flex:none;font-weight:600;font-size:11px;padding:0 5px;border-radius:4px;',
       'background:var(--dsw-alias-tag-bg,rgba(76,141,255,.16));color:var(--dsw-alias-tag-fg,#8ab4ff);',
       'max-width:110px;overflow:hidden;text-overflow:ellipsis;}',
@@ -88,49 +41,6 @@ window.__ModuleLoader__.load({
       '@keyframes tb-pulse{0%,100%{opacity:1}50%{opacity:.35}}',
       // Push the conversation header down when our bar is present. Scoped to data-phase roots so other pages' headers are unaffected.
       `div[data-phase]:has([data-topbar-tasks]) header[data-window-drag]{margin-top:${BAR_HEIGHT}px;}`,
-      // --- floating corner card (shell.overlay), visible on non-conversation pages ---
-      // z-index stays below the app's dialog layer: a modal opening over this corner
-      // must not be blocked by our overlay entry.
-      '.tf-root{position:fixed;right:16px;bottom:16px;z-index:5;display:flex;flex-direction:column;',
-      'align-items:flex-end;gap:8px;font-size:12px;line-height:1.4;color:var(--dsw-alias-text-primary,#e6e6ec);pointer-events:auto;}',
-      // Hidden while a conversation panel is mounted — the top bar owns that page.
-      // (the overlay layer itself carries pointer-events:none, so :has() over its
-      //  sibling subtrees is safe here; see apply() for the runtime class toggle)
-      '.tf-hidden{display:none;}',
-      // The frame's overlay layer is pointer-events:none but re-enables events on
-      // direct children (.overlayLayer > *); keep the badge/card explicit anyway.
-      '.tf-card,.tf-badge{pointer-events:auto;}',
-      '.tf-card{width:248px;background:var(--dsw-alias-bg-surface,rgba(22,22,26,.94));',
-      'border:1px solid var(--dsw-alias-border,rgba(255,255,255,.10));border-radius:12px;padding:8px;',
-      'box-shadow:0 8px 28px rgba(0,0,0,.35);backdrop-filter:blur(10px);overflow:hidden;',
-      'max-height:' + (FLOAT_MAX_VISIBLE * FLOAT_ROW_H + FLOAT_GAP + 16) + 'px;',
-      'opacity:0;transform:translateY(6px) scale(.98);pointer-events:none;',
-      'transition:opacity .16s ease,transform .16s ease,max-height .16s ease;}',
-      '.tf-root:hover .tf-card,.tf-card:focus-within{opacity:1;transform:none;pointer-events:auto;}',
-      '.tf-list{display:flex;flex-direction:column;gap:' + FLOAT_GAP + 'px;overflow-y:auto;overscroll-behavior:contain;',
-      'max-height:' + (FLOAT_MAX_VISIBLE * (FLOAT_ROW_H + FLOAT_GAP) - FLOAT_GAP) + 'px;scrollbar-width:thin;}',
-      '.tf-row{flex:none;display:flex;align-items:center;gap:7px;height:' + FLOAT_ROW_H + 'px;padding:0 8px;',
-      'border-radius:8px;cursor:pointer;background:transparent;border:0;width:100%;text-align:left;',
-      'color:inherit;transition:background .12s;}',
-      '.tf-row:hover{background:var(--dsw-alias-bg-hover,rgba(255,255,255,.08));}',
-      '.tf-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
-      '.tf-ws{flex:none;font-weight:600;font-size:10px;padding:0 5px;border-radius:4px;max-width:84px;',
-      'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
-      'background:var(--dsw-alias-tag-bg,rgba(76,141,255,.16));color:var(--dsw-alias-tag-fg,#8ab4ff);}',
-      '.tf-pin{flex:none;display:inline-flex;width:14px;height:14px;opacity:.4;cursor:pointer;border:0;padding:0;',
-      'background:transparent;color:var(--dsw-alias-text-secondary,#9a9aa5);}',
-      '.tf-row:hover .tf-pin{opacity:.9;}.tf-pin:hover{color:var(--dsw-alias-accent,#4c8dff);opacity:1;}',
-      '.tf-pin-on{opacity:1;color:var(--dsw-alias-accent,#4c8dff);transform:rotate(-45deg);}',
-      '.tf-pin svg{width:11px;height:11px;fill:currentColor;display:block;}',
-      '.tf-badge{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;',
-      'cursor:default;user-select:none;background:var(--dsw-alias-bg-surface,rgba(22,22,26,.92));',
-      'border:1px solid var(--dsw-alias-border,rgba(255,255,255,.10));backdrop-filter:blur(8px);',
-      'box-shadow:0 4px 16px rgba(0,0,0,.3);font-weight:600;}',
-      '.tf-count{min-width:16px;height:16px;padding:0 4px;border-radius:999px;display:inline-flex;',
-      'align-items:center;justify-content:center;font-size:10px;font-weight:700;',
-      'background:var(--dsw-alias-accent,#4c8dff);color:#fff;}',
-      '.tf-dotcol{display:flex;flex-direction:column;gap:3px;}',
-      '.tf-empty{padding:2px 4px;color:var(--dsw-alias-text-secondary,#9a9aa5);}',
     ].join('');
 
     /** Sidebar-style dot state for one session row (mirrors sessionNode/sessionStatuses in dsh-client-ui-workspace). */
@@ -342,14 +252,12 @@ window.__ModuleLoader__.load({
     }
 
     function TopBarTasks(props) {
-      const { useSessions, useSessionStatus, useWorkspaces } = props;
+      const { useSessions, useSessionStatus, useWorkspaces, useTurnErrors, usePins } = props;
       const t = typeof props.t === 'function' ? props.t : (k) => (k === 'label' ? '任务' : '运行中的任务');
 
       // Own the CSS once; header margin is driven by :has([data-topbar-tasks]) so it auto-clears when rows empty.
       React.useLayoutEffect(() => {
-        if (document.querySelector('style[data-plugin="dsh-topbar-tasks"]')) return;
         const style = document.createElement('style');
-        style.dataset.plugin = 'dsh-topbar-tasks';
         style.textContent = CSS;
         document.head.appendChild(style);
         return () => { style.remove(); };
@@ -357,8 +265,8 @@ window.__ModuleLoader__.load({
 
       const list = useSessions((s) => s);
       const statuses = useSessionStatus((s) => s);
-      const errors = props.hooks?.turnErrors ? props.hooks.turnErrors((m) => m, (a, b) => a === b) : null;
-      const pins = props.hooks?.pins ? props.hooks.pins((s) => s, (a, b) => a === b) : new Set();
+      const errors = useTurnErrors ? useTurnErrors((m) => m, (a, b) => a === b) : null;
+      const pins = usePins ? usePins((s) => s, (a, b) => a === b) : new Set();
       const snap = useWorkspaces((s) => s);
       const workspaces = snap.items;
 
@@ -443,7 +351,13 @@ window.__ModuleLoader__.load({
         try { props.openSession?.(id); } catch {}
       };
 
-      const pinIcon = PIN_SVG;
+      const pinIcon = react_jsx_runtime.jsx('svg', {
+        viewBox: '0 0 16 16',
+        'aria-hidden': true,
+        children: react_jsx_runtime.jsx('path', {
+          d: 'M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18c.16.63.24 1.29.22 1.95-.02.66-.14 1.32-.37 1.94a.5.5 0 0 1-.82.19l-2.83-2.83-3.53 3.53a.5.5 0 0 1-.707-.707l3.53-3.53-2.83-2.83a.5.5 0 0 1 .19-.82c.62-.23 1.28-.35 1.94-.37.66-.02 1.32.06 1.95.22l3.18-3.18-.71-.71a.5.5 0 0 1 .146-.853z',
+        }),
+      });
 
       return react_jsx_runtime.jsx('div', {
         className: 'tb-bar',
@@ -453,153 +367,30 @@ window.__ModuleLoader__.load({
         'aria-label': t('barLabel'),
         children: [
           react_jsx_runtime.jsx('span', { className: 'tb-label', children: t('label') }),
-          ...rows.map((r) => TaskChip(r, t, open, props.togglePin)),
-        ],
-      });
-    }
-
-    /**
-     * Floating corner card for non-conversation pages (plugins, market, settings…).
-     * Mounted in shell.overlay so it survives panel switches. Vertical list of the
-     * same rows as the top bar: collapsed badge until hovered, at most
-     * FLOAT_MAX_VISIBLE rows visible, wheel-scrolls beyond that. Hidden while a
-     * conversation panel (div[data-phase]) is mounted — the top bar owns that page.
-     */
-    function FloatTasks(props) {
-      const { useSessions, useSessionStatus, useWorkspaces } = props;
-      const t = typeof props.t === 'function' ? props.t : (k) => (k === 'label' ? '任务' : '运行中的任务');
-
-      const list = useSessions((s) => s);
-      const statuses = useSessionStatus((s) => s);
-      const errors = props.hooks?.turnErrors ? props.hooks.turnErrors((m) => m, (a, b) => a === b) : null;
-      const pins = props.hooks?.pins ? props.hooks.pins((s) => s, (a, b) => a === b) : new Set();
-      const snap = useWorkspaces((s) => s);
-      const workspaces = snap.items;
-
-      // CSS is owned by the top bar entry, but the float may mount on a page with
-      // no conversation header — inject it here too (idempotent by dataset).
-      React.useLayoutEffect(() => {
-        if (document.querySelector('style[data-plugin="dsh-topbar-tasks"]')) return;
-        const style = document.createElement('style');
-        style.dataset.plugin = 'dsh-topbar-tasks';
-        style.textContent = CSS;
-        document.head.appendChild(style);
-      }, []);
-
-      const wsTitleBySession = React.useMemo(() => {
-        const m = new Map();
-        for (const w of workspaces) {
-          const label = w.title || w.path.split(/[\\/]/).pop() || w.path;
-          for (const sid of w.sessionIds) m.set(sid, label);
-        }
-        return m;
-      }, [workspaces]);
-
-      const archived = React.useMemo(() => new Set(snap.archivedSessionIds), [snap.archivedSessionIds]);
-
-      const rows = React.useMemo(() => {
-        const out = [];
-        const ids = new Set(list.ids);
-        if (pins) for (const id of pins) ids.add(id);
-        for (const id of ids) {
-          const summary = list.byId[id];
-          if (summary && (summary.blank || summary.origin === 'subagent') || archived.has(id)) continue;
-          const status = summary && (statuses.get ? statuses.get(id) : statuses[id]);
-          const turn = errors && (errors.get ? errors.get(id) : errors[id]);
-          const state = summary ? dotState(summary, status, turn) : null;
-          const pinned = pins && pins.has(id);
-          if (state === null && !pinned) continue;
-          const ws = wsTitleBySession.get(id)
-            ?? (summary && summary.cwd ? summary.cwd.split(/[\\/]/).pop() : '');
-          out.push({
-            id,
-            state: state || 'idle',
-            pinned,
-            ws,
-            title: (summary && ((summary.title && String(summary.title).trim()) || summary.displayTitle)) || props.pinTitle?.(id) || id,
-            updatedAt: (summary && summary.updatedAt) || 0,
-          });
-        }
-        out.sort((a, b) => (a.state === 'ongoing' ? 0 : 1) - (b.state === 'ongoing' ? 0 : 1) || b.updatedAt - a.updatedAt);
-        return out.slice(0, 24);
-      }, [list, statuses, archived, wsTitleBySession, errors, pins]);
-
-      // Hide on conversation pages: watch for div[data-phase] (ConversationMainPanel root).
-      const [onConv, setOnConv] = React.useState(false);
-      React.useLayoutEffect(() => {
-        const probe = () => setOnConv(!!document.querySelector('div[data-phase]'));
-        probe();
-        const mo = new MutationObserver(probe);
-        mo.observe(document.body, { childList: true, subtree: true });
-        return () => mo.disconnect();
-      }, []);
-
-      const rootRef = React.useRef(null);
-      const hasRows = rows.length > 0;
-
-      // Wheel: native overflow scrolling handles .tf-list; this fallback only guards
-      // against the overlay layer swallowing vertical wheel events.
-      React.useLayoutEffect(() => {
-        const el = rootRef.current?.querySelector('.tf-list');
-        if (!el) return;
-        const onWheel = (e) => {
-          const max = el.scrollHeight - el.clientHeight;
-          if (max <= 0) return;                       // nothing to scroll — let the page handle it
-          if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-          const atEdge = (e.deltaY < 0 && el.scrollTop <= 0) || (e.deltaY > 0 && el.scrollTop >= max - 1);
-          if (atEdge) return;                         // reached top/bottom — bubble out
-          e.preventDefault();
-          const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
-          el.scrollTop += e.deltaY * unit;
-        };
-        el.addEventListener('wheel', onWheel, { passive: false });
-        return () => { el.removeEventListener('wheel', onWheel); };
-      }, [rows.length]);
-
-      if (!hasRows || onConv) return null;
-
-      const open = (id) => { try { props.openSession?.(id); } catch {} };
-
-      return react_jsx_runtime.jsxs('div', {
-        className: 'tf-root',
-        ref: rootRef,
-        'data-topbar-float': '',
-        role: 'navigation',
-        'aria-label': t('barLabel'),
-        children: [
-          react_jsx_runtime.jsx('div', { className: 'tf-card', children: react_jsx_runtime.jsx('div', {
-            className: 'tf-list',
-            children: rows.length === 0
-              ? react_jsx_runtime.jsx('div', { className: 'tf-empty', children: t('floatEmpty') })
-              : rows.map((r) => react_jsx_runtime.jsxs('button', {
-                type: 'button',
-                className: 'tf-row',
-                title: r.ws ? r.ws + ' / ' + r.title : r.title,
-                onClick: () => open(r.id),
-                children: [
-                  react_jsx_runtime.jsx('span', { className: 'tb-dot tb-dot-' + r.state }),
-                  r.ws ? react_jsx_runtime.jsx('span', { className: 'tf-ws', children: r.ws }) : null,
-                  react_jsx_runtime.jsx('span', { className: 'tf-title', children: r.title }),
-                  react_jsx_runtime.jsx('span', {
-                    role: 'button',
-                    tabIndex: 0,
-                    className: 'tf-pin' + (r.pinned ? ' tf-pin-on' : ''),
-                    title: r.pinned ? t('unpin') : t('pin'),
-                    'aria-label': r.pinned ? t('unpin') : t('pin'),
-                    'aria-pressed': r.pinned,
-                    onClick: (e) => { e.stopPropagation(); props.togglePin?.(r.id); },
-                    onKeyDown: (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); props.togglePin?.(r.id); }
-                    },
-                    children: PIN_SVG,
-                  }),
-                ],
-              }, r.id)),
-          }) }),
-          react_jsx_runtime.jsxs('div', { className: 'tf-badge', children: [
-            react_jsx_runtime.jsx('span', { children: t('label') }),
-            react_jsx_runtime.jsx('span', { className: 'tf-count', children: String(rows.length) }),
-          ] }),
+          ...rows.map((r) => react_jsx_runtime.jsxs('button', {
+            type: 'button',
+            className: 'tb-chip',
+            title: r.ws ? r.ws + ' / ' + r.title : r.title,
+            onClick: () => open(r.id),
+            children: [
+              react_jsx_runtime.jsx('span', { className: 'tb-dot tb-dot-' + r.state }),
+              r.ws ? react_jsx_runtime.jsx('span', { className: 'tb-ws', children: r.ws }) : null,
+              react_jsx_runtime.jsx('span', { className: 'tb-title', children: r.title }),
+              react_jsx_runtime.jsx('span', {
+                role: 'button',
+                tabIndex: 0,
+                className: 'tb-pin' + (r.pinned ? ' tb-pin-on' : ''),
+                title: r.pinned ? t('unpin') : t('pin'),
+                'aria-label': r.pinned ? t('unpin') : t('pin'),
+                'aria-pressed': r.pinned,
+                onClick: (e) => { e.stopPropagation(); props.togglePin?.(r.id); },
+                onKeyDown: (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); props.togglePin?.(r.id); }
+                },
+                children: pinIcon,
+              }),
+            ],
+          }, r.id)),
         ],
       });
     }
@@ -609,23 +400,20 @@ window.__ModuleLoader__.load({
         // NOTE: DSH locale dictionaries are FLAT — keys like "menu.copyMarkdown" are literal
         // strings (see dsh-session-log-export bundle). Nested objects do not resolve: t('menu.pin')
         // would return the raw key. Keep dotted keys flat.
-        zh: { label: '任务', barLabel: '运行中的任务', pin: '钉住：完成后保留在任务栏', unpin: '取消钉住', floatEmpty: '暂无进行中的任务', 'menu.pin': '加入顶部任务栏', 'menu.unpin': '移出顶部任务栏' },
-        en: { label: 'Tasks', barLabel: 'Running tasks', pin: 'Pin: keep in the bar after completion', unpin: 'Unpin', floatEmpty: 'No active tasks', 'menu.pin': 'Add to top task bar', 'menu.unpin': 'Remove from top task bar' },
+        zh: { label: '任务', barLabel: '运行中的任务', pin: '钉住：完成后保留在任务栏', unpin: '取消钉住', 'menu.pin': '加入顶部任务栏', 'menu.unpin': '移出顶部任务栏' },
+        en: { label: 'Tasks', barLabel: 'Running tasks', pin: 'Pin: keep in the bar after completion', unpin: 'Unpin', 'menu.pin': 'Add to top task bar', 'menu.unpin': 'Remove from top task bar' },
       }), 'topbar-tasks:dictionaries');
 
       // Context-menu icon key (contextMenu.icon list slot, root scope).
-      // Must carry explicit width/height: the menu renders icons without a sizing
-      // host class, and an unsized <svg viewBox> falls back to the UA default and
-      // paints enormous (observed: a ~300px pin glyph over the sidebar panel).
-      const PIN_PATH = 'M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18c.16.63.24 1.29.22 1.95-.02.66-.14 1.32-.37 1.94a.5.5 0 0 1-.82.19l-2.83-2.83-3.53 3.53a.5.5 0 0 1-.707-.707l3.53-3.53-2.83-2.83a.5.5 0 0 1 .19-.82c.62-.23 1.28-.35 1.94-.37.66-.02 1.32.06 1.95.22l3.18-3.18-.71-.71a.5.5 0 0 1 .146-.853z';
       const PinIcon = () => react_jsx_runtime.jsx('svg', {
         viewBox: '0 0 16 16',
         'aria-hidden': true,
         width: 14,
         height: 14,
-        style: { width: '14px', height: '14px', minWidth: '14px', minHeight: '14px', maxWidth: '14px', maxHeight: '14px', flex: 'none' },
         fill: 'currentColor',
-        children: react_jsx_runtime.jsx('path', { d: PIN_PATH }),
+        children: react_jsx_runtime.jsx('path', {
+          d: 'M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18c.16.63.24 1.29.22 1.95-.02.66-.14 1.32-.37 1.94a.5.5 0 0 1-.82.19l-2.83-2.83-3.53 3.53a.5.5 0 0 1-.707-.707l3.53-3.53-2.83-2.83a.5.5 0 0 1 .19-.82c.62-.23 1.28-.35 1.94-.37.66-.02 1.32.06 1.95.22l3.18-3.18-.71-.71a.5.5 0 0 1 .146-.853z',
+        }),
       });
       ctx.effect(
         () => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: NS + '.pin' }, PinIcon)),
@@ -648,27 +436,12 @@ window.__ModuleLoader__.load({
 
       // Register into conversation.header.leading (root-scope list slot). The bar renders position:absolute
       // against .root, spanning full width above the header. One-shot ctx.effect avoids re-registration collisions.
-      const floatInject = () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id), togglePin: (id) => pinStore.toggle(id, pinStore.titleOf(id)), pinTitle: (id) => pinStore.titleOf(id), hooks: { turnErrors: watcher, pins: pinStore } });
       ctx.effect(
         () => ctx.slots.register(
-          { name: 'conversation.header.leading', id: 'topbar-tasks', locale: NS, inject: floatInject },
+          { name: 'conversation.header.leading', id: 'topbar-tasks', locale: NS, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id), togglePin: (id) => pinStore.toggle(id, pinStore.titleOf(id)), pinTitle: (id) => pinStore.titleOf(id), hooks: { turnErrors: watcher, pins: pinStore } }) },
           TopBarTasks,
         ),
         'topbar-tasks:header-leading',
-      );
-
-      // Floating corner card in the frame-wide overlay layer, for non-conversation
-      // pages (plugins / market / settings…). shell.overlay is a root-scope list
-      // slot — additive beside shipped entries; its layer is pointer-events:none
-      // but the frame re-enables events on direct children (.overlayLayer > *).
-      // Hidden via MutationObserver while a conversation panel (div[data-phase])
-      // is mounted; the top bar owns that page.
-      ctx.effect(
-        () => ctx.slots.inject('shell.overlay', () => ctx.slots.register(
-          { name: 'shell.overlay', id: 'topbar-tasks.float', order: 90, locale: NS, inject: floatInject },
-          FloatTasks,
-        )),
-        'topbar-tasks:float-overlay',
       );
     }
 
