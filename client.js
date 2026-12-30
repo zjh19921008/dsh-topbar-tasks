@@ -43,6 +43,7 @@ window.__ModuleLoader__.load({
       viewBox: '0 0 16 16',
       width: 12,
       height: 12,
+      style: { width: '12px', height: '12px', minWidth: '12px', minHeight: '12px', maxWidth: '12px', maxHeight: '12px' },
       'aria-hidden': true,
       children: react_jsx_runtime.jsx('path', {
         d: 'M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18c.16.63.24 1.29.22 1.95-.02.66-.14 1.32-.37 1.94a.5.5 0 0 1-.82.19l-2.83-2.83-3.53 3.53a.5.5 0 0 1-.707-.707l3.53-3.53-2.83-2.83a.5.5 0 0 1 .19-.82c.62-.23 1.28-.35 1.94-.37.66-.02 1.32.06 1.95.22l3.18-3.18-.71-.71a.5.5 0 0 1 .146-.853z',
@@ -68,10 +69,12 @@ window.__ModuleLoader__.load({
       '.tb-chip:hover .tb-pin{opacity:.9;}',
       '.tb-pin:hover{color:var(--dsw-alias-accent,#4c8dff);opacity:1;}',
       '.tb-pin-on{opacity:1;color:var(--dsw-alias-accent,#4c8dff);transform:rotate(-45deg);}',
-      // Explicit pixel size: the icon slot renders these SVGs outside any svg-host
-      // class scope, so without width/height they fall back to the UA default and
-      // can paint enormous (observed: a full-panel pin glyph over the sidebar).
-      '.tb-pin svg{display:block;width:12px;height:12px;fill:currentColor;}',
+      // Hard rule: the host's global stylesheet sizes bare `svg{width:.875em…}`.
+      // Inline styles beat it only if they win specificity — attribute width alone
+      // does NOT (observed: a full-panel pin glyph over the sidebar persisted past
+      // width/height attributes). PinIcon / PIN_SVG therefore set explicit px inline
+      // styles, and this belt caps any stray svg inside our own subtrees as backup.
+      '.tb-pin svg,.tf-root svg{display:block;width:12px;height:12px;fill:currentColor;max-width:14px;max-height:14px;}',
       '.tb-ws{flex:none;font-weight:600;font-size:11px;padding:0 5px;border-radius:4px;',
       'background:var(--dsw-alias-tag-bg,rgba(76,141,255,.16));color:var(--dsw-alias-tag-fg,#8ab4ff);',
       'max-width:110px;overflow:hidden;text-overflow:ellipsis;}',
@@ -614,15 +617,15 @@ window.__ModuleLoader__.load({
       // Must carry explicit width/height: the menu renders icons without a sizing
       // host class, and an unsized <svg viewBox> falls back to the UA default and
       // paints enormous (observed: a ~300px pin glyph over the sidebar panel).
+      const PIN_PATH = 'M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18c.16.63.24 1.29.22 1.95-.02.66-.14 1.32-.37 1.94a.5.5 0 0 1-.82.19l-2.83-2.83-3.53 3.53a.5.5 0 0 1-.707-.707l3.53-3.53-2.83-2.83a.5.5 0 0 1 .19-.82c.62-.23 1.28-.35 1.94-.37.66-.02 1.32.06 1.95.22l3.18-3.18-.71-.71a.5.5 0 0 1 .146-.853z';
       const PinIcon = () => react_jsx_runtime.jsx('svg', {
         viewBox: '0 0 16 16',
         'aria-hidden': true,
         width: 14,
         height: 14,
+        style: { width: '14px', height: '14px', minWidth: '14px', minHeight: '14px', maxWidth: '14px', maxHeight: '14px', flex: 'none' },
         fill: 'currentColor',
-        children: react_jsx_runtime.jsx('path', {
-          d: 'M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18c.16.63.24 1.29.22 1.95-.02.66-.14 1.32-.37 1.94a.5.5 0 0 1-.82.19l-2.83-2.83-3.53 3.53a.5.5 0 0 1-.707-.707l3.53-3.53-2.83-2.83a.5.5 0 0 1 .19-.82c.62-.23 1.28-.35 1.94-.37.66-.02 1.32.06 1.95.22l3.18-3.18-.71-.71a.5.5 0 0 1 .146-.853z',
-        }),
+        children: react_jsx_runtime.jsx('path', { d: PIN_PATH }),
       });
       ctx.effect(
         () => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: NS + '.pin' }, PinIcon)),
