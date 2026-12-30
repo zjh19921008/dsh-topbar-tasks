@@ -33,6 +33,10 @@ if (dryRun) {
 }
 
 const args = ['publish', '--access', 'public'];
+// npm refuses to move `latest` backwards (rollback releases like 0.2.3 after
+// 0.3.2) unless the tag is stated explicitly; --tag latest keeps the request
+// valid in both directions.
+args.push('--tag', 'latest');
 if (process.env.GITHUB_ACTIONS) args.push('--provenance');
 const pub = spawnSync(npm, args, { cwd: root, stdio: 'inherit', shell });
 process.exit(pub.status ?? 1);
