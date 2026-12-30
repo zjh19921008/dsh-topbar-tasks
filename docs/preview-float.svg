@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 300" font-family="'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16161a"/>
+      <stop offset="1" stop-color="#1d1f27"/>
+    </linearGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <rect width="420" height="300" rx="14" fill="url(#bg)"/>
+  <!-- faint page chrome behind -->
+  <rect x="24" y="26" width="150" height="10" rx="5" fill="#ffffff" opacity="0.07"/>
+  <rect x="24" y="48" width="230" height="8" rx="4" fill="#ffffff" opacity="0.05"/>
+  <rect x="24" y="66" width="200" height="8" rx="4" fill="#ffffff" opacity="0.05"/>
+  <rect x="24" y="84" width="215" height="8" rx="4" fill="#ffffff" opacity="0.05"/>
+
+  <!-- floating card (expanded state) -->
+  <g filter="url(#shadow)">
+    <rect x="148" y="96" width="248" height="152" rx="12" fill="#1c1c22" stroke="#ffffff" stroke-opacity="0.10"/>
+  </g>
+
+  <!-- row 1: running -->
+  <g transform="translate(156,104)">
+    <rect width="232" height="28" rx="8" fill="#ffffff" fill-opacity="0.05"/>
+    <circle cx="14" cy="14" r="4" fill="#3b82f6"><animate attributeName="opacity" values="1;0.35;1" dur="1.2s" repeatCount="indefinite"/></circle>
+    <rect x="26" y="8" width="40" height="12" rx="4" fill="#4c8dff" fill-opacity="0.16"/>
+    <text x="46" y="17" font-size="9" font-weight="600" fill="#8ab4ff" text-anchor="middle">mivs</text>
+    <text x="74" y="17.5" font-size="11.5" fill="#e6e6ec">修复登录重试逻辑</text>
+    <path d="M219 8.5l5 5m-2-8l5 5m-8-2l5 5m-2-8l5 5m-8 8l6-6m-4 8l6-6" stroke="#4c8dff" stroke-width="1.4" stroke-linecap="round" opacity="0.9"/>
+  </g>
+
+  <!-- row 2: awaiting approval -->
+  <g transform="translate(156,136)">
+    <rect width="232" height="28" rx="8" fill="#ffffff" fill-opacity="0.03"/>
+    <circle cx="14" cy="14" r="4" fill="#f59e0b"/>
+    <rect x="26" y="8" width="52" height="12" rx="4" fill="#4c8dff" fill-opacity="0.16"/>
+    <text x="52" y="17" font-size="9" font-weight="600" fill="#8ab4ff" text-anchor="middle">vibecoding</text>
+    <text x="86" y="17.5" font-size="11.5" fill="#e6e6ec">插件市场索引联调</text>
+    <path d="M219 8.5l5 5m-2-8l5 5m-8-2l5 5m-2-8l5 5m-8 8l6-6m-4 8l6-6" stroke="#9a9aa5" stroke-width="1.4" stroke-linecap="round" opacity="0.45"/>
+  </g>
+
+  <!-- row 3: unread done -->
+  <g transform="translate(156,168)">
+    <rect width="232" height="28" rx="8" fill="#ffffff" fill-opacity="0.03"/>
+    <circle cx="14" cy="14" r="4" fill="#22c55e"/>
+    <rect x="26" y="8" width="30" height="12" rx="4" fill="#4c8dff" fill-opacity="0.16"/>
+    <text x="41" y="17" font-size="9" font-weight="600" fill="#8ab4ff" text-anchor="middle">ht</text>
+    <text x="64" y="17.5" font-size="11.5" fill="#e6e6ec">权限模型回归测试</text>
+    <path d="M219 8.5l5 5m-2-8l5 5m-8-2l5 5m-2-8l5 5m-8 8l6-6m-4 8l6-6" stroke="#9a9aa5" stroke-width="1.4" stroke-linecap="round" opacity="0.45"/>
+  </g>
+
+  <!-- row 4: error, partially visible = scroll hint -->
+  <g transform="translate(156,200)" opacity="0.85">
+    <rect width="232" height="28" rx="8" fill="#ffffff" fill-opacity="0.03"/>
+    <circle cx="14" cy="14" r="4" fill="#ef4444"/>
+    <rect x="26" y="8" width="26" height="12" rx="4" fill="#4c8dff" fill-opacity="0.16"/>
+    <text x="39" y="17" font-size="9" font-weight="600" fill="#8ab4ff" text-anchor="middle">AI</text>
+    <text x="60" y="17.5" font-size="11.5" fill="#e6e6ec">调研笔记整理（出错）</text>
+  </g>
+  <!-- clipped next row peeking below the fold -->
+  <g transform="translate(156,232)" clip-path="url(#fold)">
+    <rect width="232" height="10" rx="4" fill="#ffffff" fill-opacity="0.04"/>
+  </g>
+  <clipPath id="fold"><rect x="0" y="0" width="232" height="10"/></clipPath>
+
+  <!-- scrollbar hint -->
+  <rect x="391" y="104" width="3" height="60" rx="1.5" fill="#ffffff" opacity="0.18"/>
+
+  <!-- collapsed badge below-right -->
+  <g filter="url(#shadow)">
+    <rect x="292" y="262" width="104" height="30" rx="15" fill="#1c1c22" stroke="#ffffff" stroke-opacity="0.10"/>
+  </g>
+  <text x="312" y="281" font-size="12" font-weight="600" fill="#e6e6ec">任务</text>
+  <circle cx="352" cy="277" r="9" fill="#4c8dff"/>
+  <text x="352" y="281" font-size="10" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+
+  <!-- annotation arrows -->
+  <path d="M120 150 C 130 150, 136 146, 142 138" stroke="#8ab4ff" stroke-width="1.2" fill="none" stroke-dasharray="4 3" opacity="0.7"/>
+  <text x="24" y="150" font-size="11" fill="#9a9aa5">悬停展开 · 竖列 ≤4 行</text>
+  <text x="24" y="166" font-size="11" fill="#9a9aa5">更多任务滚轮滚动</text>
+  <path d="M300 250 C 306 252, 312 256, 318 262" stroke="#8ab4ff" stroke-width="1.2" fill="none" stroke-dasharray="4 3" opacity="0.7"/>
+  <text x="238" y="246" font-size="11" fill="#9a9aa5">默认收起为角标</text>
+</svg>
